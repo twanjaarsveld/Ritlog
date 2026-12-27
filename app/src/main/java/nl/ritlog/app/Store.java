@@ -32,7 +32,7 @@ final class Store {
     static boolean enabled(Context c){return prefs(c).getBoolean("enabled",false);}
     static double odo(Context c){try{return Double.parseDouble(prefs(c).getString("odo",""));}catch(Exception e){return Double.NaN;}}
     static boolean odoExact(Context c){return prefs(c).getBoolean("odoExact",false);}
-    static void setOdo(Context c,double n,boolean exact){prefs(c).edit().putString("odo",Trip.finite(n)?Double.toString(n):"").putBoolean("odoExact",exact).commit();}
+    static void setOdo(Context c,double n,boolean exact){prefs(c).edit().putString("odo",Trip.finite(n)?Double.toString(n):"").putBoolean("odoExact",exact).commit();FolderBackup.request(c);}
     static String vehicle(Context c){return prefs(c).getString("vehicleModel","");}
     static String plate(Context c){return prefs(c).getString("vehiclePlate","");}
     static boolean vehicleSet(Context c){return !vehicle(c).isEmpty()&&!plate(c).isEmpty();}
@@ -101,7 +101,7 @@ final class Store {
         }
         persist(c,d);
         if(save&&Trip.finite(t.toOdo))setOdo(c,t.toOdo,!t.estimated);
-        changed(c);
+        FolderBackup.request(c);changed(c);
     }
     static synchronized Trip get(Context c,String id){for(Trip t:all(c))if(t.id.equals(id))return t;return null;}
     static synchronized boolean edit(Context c,Trip t){ return edit(c,t,true); }
@@ -117,7 +117,7 @@ final class Store {
             List<Trip> l=all(c);if(updateOdo&&!l.isEmpty()&&l.get(l.size()-1).id.equals(t.id)&&active(c)==null
                     &&Trip.finite(t.toOdo)&&Double.compare(odo(c),previousEnd)==0
                     &&Double.compare(t.toOdo,previousEnd)!=0)setOdo(c,t.toOdo,!t.estimated);
-            changed(c);return true;
+            FolderBackup.request(c);changed(c);return true;
         }}
         return false;
     }
@@ -125,12 +125,51 @@ final class Store {
         JSONObject d=db(c);JSONArray old=d.optJSONArray("trips");if(old==null)return;
         JSONArray a=new JSONArray();for(int i=0;i<old.length();i++){JSONObject j=old.optJSONObject(i);if(j!=null&&!j.optString("id").equals(id))a.put(j);}
         try{d.put("trips",a);persist(c,d);}catch(JSONException e){throw new IllegalStateException(e);}
-        if(id.equals(resumeId(c)))armResume(c,"");changed(c);
+        if(id.equals(resumeId(c)))armResume(c,"");FolderBackup.request(c);changed(c);
     }
     static synchronized void fillAddress(Context c,String id,long end,String[] from,String[] to){
         Trip t=get(c,id);if(t==null||t.end!=end)return;
         if(from!=null){if(t.fromStreet.isEmpty())t.fromStreet=from[0];if(t.fromCity.isEmpty())t.fromCity=from[1];}
         if(to!=null){if(t.toStreet.isEmpty())t.toStreet=to[0];if(t.toCity.isEmpty())t.toCity=to[1];}
         edit(c,t,false);
+    }
+    static synchronized JSONObject backupPayload(Context c)throws JSONException{
+        if(active(c)!=null)return null;
+        JSONArray rows=new JSONArray();for(Trip t:all(c))rows.put(json(t));
+        JSONObject settings=new JSONObject();
+        settings.put("vehicleModel",vehicle(c)).put("vehiclePlate",plate(c)).put("initials",initials(c))
+               .put("odoExact",odoExact(c)).put("darkMode",prefs(c).getBoolean("darkMode",true));
+        put(settings,"odo",odo(c));
+        return new JSONObject().put("trips",rows).put("settings",settings);
+    }
+    static synchronized int restoreBackup(Context c,BackupData backup)throws Exception{
+        if(active(c)!=null||DriveService.running)throw new IOException("Rond eerst de lopende rit af.");
+        JSONObject d=db(c);
+        JSONArray current=d.optJSONArray("trips");if(current==null)current=new JSONArray();
+        JSONObject settings=backup.settings;
+        String oldPlate=plate(c).replaceAll("[^A-Za-z0-9]","").toUpperCase(Locale.ROOT);
+        String incoming=BackupData.plate(settings);
+        if((!oldPlate.isEmpty()&&!incoming.isEmpty()&&!oldPlate.equals(incoming))
+                ||(current.length()>0&&backup.trips.length()>0&&(oldPlate.isEmpty()||incoming.isEmpty())))
+            throw new IOException("Back-up hoort bij een ander of onbekend voertuig.");
+        JSONArray merged=BackupData.merge(current,backup);
+        int added=merged.length()-current.length();
+        // Keep the previous local data as an independent recovery checkpoint during restore.
+        JSONObject before=backupPayload(c);
+        if(before!=null){
+            AtomicFile checkpoint=new AtomicFile(new File(c.getFilesDir(),"backup-before-restore.json"));
+            FileOutputStream out=null;try{out=checkpoint.startWrite();out.write(BackupData.encode(before,System.currentTimeMillis()));checkpoint.finishWrite(out);}
+            catch(Exception e){if(out!=null)checkpoint.failWrite(out);throw new IOException("Lokale veiligheidskopie mislukt.",e);}
+        }
+        d.put("trips",merged);persist(c,d);
+        if(current.length()==0){
+            SharedPreferences.Editor ed=prefs(c).edit().putString("vehicleModel",settings.getString("vehicleModel"))
+                .putString("vehiclePlate",settings.getString("vehiclePlate")).putString("initials",settings.getString("initials"))
+                .putBoolean("odoExact",settings.getBoolean("odoExact")).putBoolean("darkMode",settings.getBoolean("darkMode"));
+            double odo=settings.optDouble("odo",Double.NaN);
+            ed.putString("odo",Trip.finite(odo)?Double.toString(odo):"").remove("resumeTrip");
+            if(!ed.commit())throw new IOException("Ritten hersteld, maar instellingen konden niet worden opgeslagen.");
+        }
+        changed(c);return added;
     }
 }

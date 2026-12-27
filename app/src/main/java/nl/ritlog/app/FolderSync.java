@@ -23,7 +23,7 @@ final class FolderSync {
         Uri u=data.getData();
         try{
             int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            if((flags&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==0)throw new IOException("Geen schrijftoegang");
+            if((flags&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION))!=(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION))throw new IOException("Geen lees- en schrijftoegang");
             a.getContentResolver().takePersistableUriPermission(u,flags);
             Uri doc=DocumentsContract.buildDocumentUriUsingTree(u,DocumentsContract.getTreeDocumentId(u));String label="Gekoppelde map";
             try(Cursor c=a.getContentResolver().query(doc,new String[]{Document.COLUMN_DISPLAY_NAME,Document.COLUMN_FLAGS},null,null,null)){
@@ -32,7 +32,7 @@ final class FolderSync {
             String previous=uri(a);
             android.content.SharedPreferences.Editor ed=Store.prefs(a).edit().putString("tree.uri",u.toString()).putString("tree.title",label);
             if(!u.toString().equals(previous))for(String k:Store.prefs(a).getAll().keySet())if(k.startsWith("tree.file."))ed.remove(k);
-            ed.commit();DriveSyncJob.schedule(a);ExportManager.refreshAll(a,Trip.format(System.currentTimeMillis(),"yyyy-MM"));Store.changed(a);
+            ed.commit();FolderBackup.request(a);DriveSyncJob.schedule(a);ExportManager.refreshAll(a,Trip.format(System.currentTimeMillis(),"yyyy-MM"));Store.changed(a);
         }catch(Exception e){a.toast("Koppelen van de map mislukt: "+e.getMessage());}
     }
     static void unlink(Context c){
@@ -53,7 +53,13 @@ final class FolderSync {
             }
         }
         if(count>1)throw new IOException("Meerdere maandbestanden in de map gevonden; controleer de map");
-        if(match!=null&&!foundStored)throw new IOException("Er bestaat al een maandbestand; niet overschreven");
+        if(match!=null&&!foundStored){
+            try(InputStream remote=c.getContentResolver().openInputStream(match);InputStream local=new FileInputStream(f)){
+                if(remote==null||!same(remote,local))throw new IOException("Er bestaat al een afwijkend maandbestand; niet overschreven");
+            }
+            Store.prefs(c).edit().putString("tree.file."+month,match.toString()).commit();
+            return;
+        }
         if(match==null){
             match=DocumentsContract.createDocument(c.getContentResolver(),dir,ExportManager.MIME,monthName);
             if(match==null)throw new IOException("De opslagprovider kan geen bestand aanmaken");
@@ -62,5 +68,14 @@ final class FolderSync {
         try(InputStream in=new FileInputStream(f);OutputStream out=c.getContentResolver().openOutputStream(match,"wt")){
             if(out==null)throw new IOException("Geen schrijftoegang tot maandbestand");byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
         }
+    }
+    static boolean same(InputStream a,InputStream b)throws IOException{
+        byte[] left=new byte[8192],right=new byte[8192];
+        for(;;){int n=readBlock(a,left),m=readBlock(b,right);if(n!=m)return false;if(n==0)return true;
+            for(int i=0;i<n;i++)if(left[i]!=right[i])return false;
+        }
+    }
+    static int readBlock(InputStream in,byte[] buf)throws IOException{
+        int pos=0,n;while(pos<buf.length&&(n=in.read(buf,pos,buf.length-pos))>0)pos+=n;return pos;
     }
 }

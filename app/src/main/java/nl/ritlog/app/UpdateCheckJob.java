@@ -32,7 +32,7 @@ public final class UpdateCheckJob extends JobService {
         }catch(RuntimeException|LinkageError ignored){}
     }
     static String installed(Context c){
-        try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}catch(Exception e){return "2.0.0";}
+        try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}catch(Exception e){return "2.0.1";}
     }
     static void openReleases(Context c){
         try{c.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(RELEASES)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}

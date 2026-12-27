@@ -61,7 +61,7 @@ public final class MainActivity extends Activity {
         // Let the first screen render before doing any background checks.
         handler.postDelayed(()->{
             if(!visible||isFinishing()||isDestroyed())return;
-            try{ExportManager.retryPending(this);}catch(RuntimeException|LinkageError e){CrashLog.status(this,"Synchronisatie kon niet starten.",e);}
+            try{ExportManager.retryPending(this);FolderBackup.retry(this,null,false);}catch(RuntimeException|LinkageError e){CrashLog.status(this,"Synchronisatie kon niet starten.",e);}
             CarProbe.check(this,null);
         },350);
     }
@@ -371,7 +371,7 @@ public final class MainActivity extends Activity {
         gap(info,5);add(info,txt(status,13,status.contains("mislukt")?ORANGE:MUTED,false));gap(content,12);
         add(content,button("Bestand opslaan",true,()->{popup.close();createExport();}));
         if(cloud||folder||!ExportManager.uri(this,month).isEmpty()){
-            gap(content,7);add(content,button("Nu synchroniseren",false,()->{popup.close();ExportManager.refresh(this,month);toast("Excel wordt bijgewerkt");}));
+            gap(content,7);add(content,button("Nu synchroniseren",false,()->{popup.close();ExportManager.refresh(this,month);FolderBackup.request(this);toast("Excel en back-up worden bijgewerkt");}));
         }
         if(cloud){
             gap(content,7);settingRow(content,"Open Drive-map",()->{popup.close();startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://drive.google.com/drive/folders/"+DriveCloud.folder(this))));});
@@ -471,7 +471,7 @@ public final class MainActivity extends Activity {
         try{startActivityForResult(intent,CREATE);}catch(Exception e){toast("Geen bestandskiezer beschikbaar.");}
     }
     @Override protected void onActivityResult(int req,int result,Intent data){
-        super.onActivityResult(req,result,data);if(req==FolderSync.REQUEST){FolderSync.handle(this,result,data);return;}if(req==DriveCloud.CONNECT_REQUEST){DriveCloud.handleResult(this,result,data);return;}if(req==CREATE&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+        super.onActivityResult(req,result,data);if(req==FolderBackup.REQUEST){FolderBackup.handle(this,result,data);return;}if(req==FolderSync.REQUEST){FolderSync.handle(this,result,data);return;}if(req==DriveCloud.CONNECT_REQUEST){DriveCloud.handleResult(this,result,data);return;}if(req==CREATE&&result==RESULT_OK&&data!=null&&data.getData()!=null){
             Uri uri=data.getData();String m=pendingMonth.isEmpty()?month:pendingMonth;
             try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));}
             catch(Exception e){toast("Bestandsprovider gaf geen blijvende toegang. Koppeling kan na herstart opnieuw nodig zijn.");}
@@ -518,6 +518,13 @@ public final class MainActivity extends Activity {
         settingRow(l,"Locatierechten beheren",this::backgroundPermission);line(l);
         settingRow(l,"Batterij-instellingen",()->startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
         gap(l,4);add(l,txt("Ritlog wacht zonder melding op de Bluetooth-verbinding. Schakel eventuele fabrikant-specifieke batterijbesparing uit.",12,MUTED,false));
+        section(l,"Back-up");
+        add(l,txt(FolderBackup.status(this),13,MUTED,false));
+        if(FolderSync.linked(this)){
+            settingRow(l,"Nu back-up maken",()->{FolderBackup.request(this);popup.close();toast("Back-up wordt bijgewerkt");});
+        }else settingRow(l,"Back-upmap koppelen",()->{popup.close();FolderSync.choose(this);});
+        line(l);settingRow(l,"Back-up herstellen",()->{popup.close();FolderBackup.choose(this);});
+        gap(l,4);add(l,txt("Je ritten, tellerstand en voertuiggegevens worden in je privémap bewaard. Koppel op een nieuwe telefoon opnieuw je auto en map.",12,MUTED,false));
         section(l,"App-updates · "+UpdateCheckJob.installed(this));
         settingRow(l,"Controleren op updates",()->UpdateCheckJob.check(this,true));line(l);
         settingRow(l,"GitHub Releases openen",()->UpdateCheckJob.openReleases(this));
@@ -532,7 +539,7 @@ public final class MainActivity extends Activity {
             if(!Store.prefs(this).edit().putBoolean("darkMode",checked).commit()){
                 themeSwitch.setChecked(dark);toast("Weergave opslaan mislukt.");return;
             }
-            popup.close();recreate();
+            FolderBackup.request(this);popup.close();recreate();
         });
         popup.actions("Annuleren","Opslaan",()->{
             try{String i=string(init),m=string(model),p=string(plate).toUpperCase(Locale.ROOT);
@@ -540,7 +547,7 @@ public final class MainActivity extends Activity {
                 if(m.isEmpty()||m.length()>60||p.isEmpty()||p.length()>20)throw new IllegalArgumentException("Vul merk, type en kenteken in.");
                 boolean vehicleChanged=!m.equals(Store.vehicle(this))||!p.equals(Store.plate(this));
                 Runnable save=()->{
-                    Store.prefs(this).edit().putString("initials",i).putString("vehicleModel",m).putString("vehiclePlate",p).commit();
+                    Store.prefs(this).edit().putString("initials",i).putString("vehicleModel",m).putString("vehiclePlate",p).commit();FolderBackup.request(this);
                     if(vehicleChanged||!Store.prefs(this).getBoolean("wholeKmExportV1",false)){
                         ExportManager.refreshAll(this,Trip.format(System.currentTimeMillis(),"yyyy-MM"));
                         Store.prefs(this).edit().putBoolean("wholeKmExportV1",true).commit();

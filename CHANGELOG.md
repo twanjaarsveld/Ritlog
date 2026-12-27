@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1 — Backup and restore
+
+- Automatic checksummed JSON backup in the existing private Excel folder.
+- Keep the previous valid copy and retry interrupted/offline sync.
+- Restore missing trips without overwriting local edits; restore vehicle, odometer and theme on a fresh install.
+- Protect a backup made by another installation from accidental overwrite.
+- Reuse identical Excel exports after restoring; preserve differing files.
+
 ## 2.0.0 — First public release
 
 - First GitHub-ready release, building on Ritlog 1.4.2.

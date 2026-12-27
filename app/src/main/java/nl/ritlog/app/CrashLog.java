@@ -26,7 +26,7 @@ final class CrashLog {
             StringWriter sw=new StringWriter();
             e.printStackTrace(new PrintWriter(sw));
             String stack=sw.toString();
-            String report="Ritlog 2.0.0 · Android "+Build.VERSION.RELEASE+" · "+where+"\n"+stack.substring(0,Math.min(stack.length(),8000));
+            String report="Ritlog 2.0.1 · Android "+Build.VERSION.RELEASE+" · "+where+"\n"+stack.substring(0,Math.min(stack.length(),8000));
             c.getSharedPreferences("diagnostics",Context.MODE_PRIVATE).edit().putString("lastError",report).commit();
         }catch(Exception ignored){}
     }

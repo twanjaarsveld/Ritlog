@@ -9,6 +9,7 @@ Automatic mileage logging for Android. Connect your car via Bluetooth and Ritlog
 - Whole-kilometre odometer display, manual corrections and a compact home-screen widget.
 - Editable vehicle details, locations, odometer readings and private detour distance.
 - Monthly Excel export and automatic updates to a chosen writable Android document folder.
+- Automatic private-folder JSON backups and non-destructive restore.
 - Light and dark themes.
 - Notifications for new official releases on GitHub.
 
@@ -27,6 +28,12 @@ To update an existing official installation, install the new APK over it. Do not
 Trips and settings live on your phone. The app does not upload trip data to GitHub. It requests the public GitHub release metadata to check for updates. Addresses can be resolved using the Android geocoder, and Excel exports can be saved to a document provider you choose. Google Drive availability in Android's document picker varies by device/provider; direct Google OAuth authorization requires separate app registration. No Google account is required for basic trip recording.
 
 GPS-based odometer readings are estimates; check them against the vehicle's actual odometer. If Android stops background recording, data may be incomplete. The app is not a certified tax mileage-registration system. Verify your records and retain backups.
+
+## Back up and restore
+
+Link your own private folder from the Excel menu. Ritlog automatically writes `ritlog-backup.json` there after a completed or changed trip, odometer correction or settings change, and retains the previous valid copy as `ritlog-backup-vorig.json`. Check the backup status under Settings; use **Nu back-up maken** to trigger a check immediately. Android's storage provider controls its actual cloud synchronization. The JSON contains private trip and vehicle data: never put it in a public folder or GitHub issue.
+
+On a new phone use **Settings → Back-up herstellen** and select the JSON file, confirm the preview, then pair your car and link your private folder again. Missing trips are added by ID; local edits are retained, and incompatible vehicle data is rejected. A fresh installation also restores vehicle details, odometer and theme. Account credentials, Bluetooth pairing and storage permissions are intentionally not restored. A different existing backup in a linked folder is not overwritten before restore. Existing different Excel files are preserved.
 
 ## Building from source
 

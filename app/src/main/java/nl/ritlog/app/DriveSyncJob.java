@@ -10,6 +10,6 @@ public final class DriveSyncJob extends JobService {
     }
     static void cancel(Context c){try{((JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE)).cancel(ID);}catch(Exception ignored){}}
     volatile JobParameters active;
-    public boolean onStartJob(JobParameters p){CrashLog.install(this);try{if(!DriveCloud.linked(this)&&!FolderSync.linked(this))return false;active=p;ExportManager.retryPending(this,()->{if(active==p){active=null;jobFinished(p,false);}});return true;}catch(RuntimeException|LinkageError e){CrashLog.record(this,"Synchronisatiejob",e);active=null;return false;}}
+    public boolean onStartJob(JobParameters p){CrashLog.install(this);try{if(!DriveCloud.linked(this)&&!FolderSync.linked(this))return false;active=p;ExportManager.retryPending(this,()->FolderBackup.retry(this,()->{if(active==p){active=null;jobFinished(p,false);}},false));return true;}catch(RuntimeException|LinkageError e){CrashLog.record(this,"Synchronisatiejob",e);active=null;return false;}}
     public boolean onStopJob(JobParameters p){active=null;return true;}
 }
